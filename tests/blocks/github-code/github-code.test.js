@@ -1,5 +1,5 @@
 /* eslint-disable no-unused-expressions */
-/* global describe before after it */
+/* global describe before after afterEach it */
 
 import { readFile } from '@web/test-runner-commands';
 import { expect } from '@esm-bundle/chai';
@@ -219,6 +219,76 @@ describe('github-code block', () => {
     expect(code.textContent).to.equal(EDGE_FIXTURE);
     expect(block.classList.contains('is-collapsible')).to.be.false;
     expect(block.querySelector('button.github-code-toggle')).to.not.exist;
+  });
+
+  describe('highlighting', () => {
+    // mimics the real hljs contract: highlightElement marks the element only
+    // when the grammar is registered (the site's vendored build lacks many)
+    const makeHljs = (registered) => ({
+      getLanguage: (lang) => (registered.includes(lang) ? {} : undefined),
+      highlightElement: sinon.spy((el) => {
+        el.classList.add('hljs');
+        el.dataset.highlighted = 'yes';
+      }),
+    });
+
+    const makeBlock = (url) => {
+      const block = document.createElement('div');
+      block.className = 'github-code block';
+      const a = document.createElement('a');
+      a.href = url;
+      a.textContent = url;
+      const cell = document.createElement('div');
+      cell.append(a);
+      const row = document.createElement('div');
+      row.append(cell);
+      block.append(row);
+      document.body.append(block);
+      return block;
+    };
+
+    afterEach(() => {
+      delete window.hljs;
+      document.querySelectorAll('.github-code:not([data-fixture])').forEach((b) => b.remove());
+    });
+
+    it('highlights through hljs when the grammar is registered', async () => {
+      window.hljs = makeHljs(['javascript']);
+      const block = makeBlock('https://github.com/adobe/helix-website/blob/main/scripts/known.js');
+      decorate(block);
+
+      const code = block.querySelector('pre code');
+      await poll(() => code.classList.contains('hljs'));
+      expect(window.hljs.highlightElement.calledOnce).to.be.true;
+      expect(code.classList.contains('hljs')).to.be.true;
+    });
+
+    it('falls back to a themed panel when the grammar is missing', async () => {
+      window.hljs = makeHljs(['javascript']);
+      const block = makeBlock('https://github.com/adobe/helix-website/blob/main/head.html');
+      decorate(block);
+
+      const code = block.querySelector('pre code');
+      await poll(() => code.classList.contains('hljs'));
+      expect(window.hljs.highlightElement.called).to.be.false;
+      expect(code.classList.contains('hljs')).to.be.true;
+      expect(code.dataset.highlighted).to.equal('yes');
+      expect(code.className).to.include('language-xml');
+    });
+
+    it('applies highlighting when hljs loads after the code has filled', async () => {
+      const block = makeBlock('https://github.com/adobe/helix-website/blob/main/scripts/late.js');
+      decorate(block);
+
+      const code = block.querySelector('pre code');
+      await poll(() => code.textContent.startsWith('const one'));
+      expect(code.classList.contains('hljs')).to.be.false;
+
+      window.hljs = makeHljs(['javascript']);
+      await poll(() => code.classList.contains('hljs'), 1900, 100);
+      expect(window.hljs.highlightElement.calledOnce).to.be.true;
+      expect(code.classList.contains('hljs')).to.be.true;
+    });
   });
 });
 
