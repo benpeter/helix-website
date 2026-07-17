@@ -36,8 +36,20 @@ const getBlock = (fixture) => document.querySelector(`.github-code[data-fixture=
 
 describe('github-code block', () => {
   let fetchStub;
+  let ioStub;
 
   before(() => {
+    // real IntersectionObserver does not fire in wtr's hidden iframes when the
+    // full suite runs several test files at once — stub it so the deferred
+    // fetch path runs deterministically (observe() intersects immediately)
+    ioStub = sinon.stub(window, 'IntersectionObserver').callsFake((callback) => {
+      const observer = {
+        observe: (target) => callback([{ isIntersecting: true, target }], observer),
+        disconnect: () => {},
+        unobserve: () => {},
+      };
+      return observer;
+    });
     fetchStub = sinon.stub(window, 'fetch');
     fetchStub.callsFake(async (url) => {
       const href = String(url);
@@ -53,6 +65,7 @@ describe('github-code block', () => {
 
   after(() => {
     fetchStub.restore();
+    ioStub.restore();
   });
 
   it('renders header with file path, short SHA chip, and GitHub link', async () => {

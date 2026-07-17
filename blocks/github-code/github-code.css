@@ -1,0 +1,85 @@
+.github-code {
+  width: 100%;
+  margin: var(--spacing-s) 0;
+}
+
+.github-code .github-code-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-xxs) var(--spacing-xs);
+  padding: var(--spacing-xxs) var(--spacing-xs);
+  background-color: var(--code-bg-color);
+  border: 1px solid var(--border-color-medium);
+  border-bottom: none;
+  border-radius: 4px 4px 0 0;
+}
+
+.github-code .github-code-path {
+  font-family: var(--code-font-family);
+  font-size: 14px;
+  color: var(--color-gray-800);
+  overflow-wrap: anywhere;
+}
+
+.github-code .github-code-ref {
+  padding: 1px 6px;
+  font-family: var(--code-font-family);
+  font-size: 12px;
+  color: var(--color-gray-700);
+  background-color: var(--color-gray-200);
+  border: 1px solid var(--border-color-light);
+  border-radius: 4px;
+}
+
+.github-code .github-code-lines {
+  font-size: 12px;
+  color: var(--color-gray-600);
+}
+
+.github-code .github-code-view {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--color-gray-700);
+  white-space: nowrap;
+}
+
+.github-code pre {
+  margin: 0;
+
+  /* limit layout shift while the code is loading */
+  min-height: 96px;
+}
+
+.github-code.is-collapsible:not(.is-expanded) pre {
+  /* ~40 lines at 14px and 1.8 line height */
+  max-height: 1008px;
+  overflow-y: hidden;
+}
+
+.github-code .github-code-toggle {
+  display: block;
+  width: 100%;
+  padding: var(--spacing-xxs) var(--spacing-xs);
+  font-size: 14px;
+  color: var(--color-gray-700);
+  background-color: var(--code-bg-color);
+  border: 1px solid var(--border-color-medium);
+  border-top: none;
+  border-radius: 0 0 4px 4px;
+  cursor: pointer;
+}
+
+.github-code .github-code-error {
+  padding: var(--spacing-xs);
+  color: var(--color-gray-700);
+  border: 1px solid var(--border-color-medium);
+  border-radius: 4px;
+}
+
+@media (width >= 600px) {
+  .github-code.is-collapsible:not(.is-expanded) pre {
+    /* ~40 lines at 16px and 1.8 line height */
+    max-height: 1152px;
+  }
+}

@@ -1,3 +1,157 @@
-export default function decorate() {
-  // skeleton: implementation follows in the next commit (TDD red first)
+const LANGUAGES = {
+  js: 'javascript',
+  mjs: 'javascript',
+  cjs: 'javascript',
+  ts: 'typescript',
+  json: 'json',
+  css: 'css',
+  html: 'xml',
+  htm: 'xml',
+  md: 'markdown',
+  yaml: 'yaml',
+  yml: 'yaml',
+  sh: 'bash',
+  bash: 'bash',
+  java: 'java',
+  py: 'python',
+  xml: 'xml',
+  svg: 'xml',
+};
+
+function parseGithubUrl(href) {
+  let url;
+  try {
+    url = new URL(href);
+  } catch (e) {
+    return null;
+  }
+  if (url.hostname !== 'github.com') return null;
+  const match = url.pathname.match(/^\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/(.+)$/);
+  if (!match) return null;
+  const [, owner, repo, ref, path] = match;
+  let startLine;
+  let endLine;
+  const lines = url.hash.match(/^#L(\d+)(?:C\d+)?(?:-L(\d+)(?:C\d+)?)?$/);
+  if (lines) {
+    startLine = parseInt(lines[1], 10);
+    endLine = lines[2] ? parseInt(lines[2], 10) : startLine;
+  }
+  return {
+    owner, repo, ref, path, startLine, endLine,
+  };
+}
+
+function showError(pre, href) {
+  const error = document.createElement('div');
+  error.className = 'github-code-error';
+  const message = document.createElement('p');
+  message.textContent = "Couldn't load code from GitHub.";
+  const link = document.createElement('a');
+  link.href = href;
+  link.textContent = href;
+  link.target = '_blank';
+  link.rel = 'noopener';
+  error.append(message, link);
+  pre.replaceWith(error);
+}
+
+function addToggle(block, lineCount) {
+  block.classList.add('is-collapsible');
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'github-code-toggle';
+  toggle.textContent = `Show all ${lineCount} lines`;
+  toggle.addEventListener('click', () => {
+    const expanded = block.classList.toggle('is-expanded');
+    toggle.textContent = expanded ? 'Show fewer lines' : `Show all ${lineCount} lines`;
+  });
+  block.append(toggle);
+}
+
+async function loadCode(block, pre, code, info, href) {
+  const rawUrl = `https://raw.githubusercontent.com/${info.owner}/${info.repo}/${info.ref}/${info.path}`;
+  try {
+    const resp = await fetch(rawUrl);
+    if (!resp.ok) {
+      showError(pre, href);
+      return;
+    }
+    const text = await resp.text();
+    let lines = text.split('\n');
+    if (lines.length && lines[lines.length - 1] === '') lines = lines.slice(0, -1);
+    if (info.startLine) {
+      if (info.startLine > info.endLine || info.startLine > lines.length) {
+        showError(pre, href);
+        return;
+      }
+      lines = lines.slice(info.startLine - 1, Math.min(info.endLine, lines.length));
+    }
+    code.textContent = lines.join('\n');
+    if (window.hljs) {
+      delete code.dataset.highlighted;
+      window.hljs.highlightElement(code);
+    }
+    if (lines.length > 40) addToggle(block, lines.length);
+  } catch (e) {
+    showError(pre, href);
+  }
+}
+
+export default function decorate(block) {
+  const anchor = block.querySelector('a');
+  const href = anchor ? anchor.href : block.textContent.trim();
+  const info = parseGithubUrl(href);
+  if (!info) {
+    block.classList.add('github-code-error');
+    return;
+  }
+
+  block.textContent = '';
+
+  const header = document.createElement('div');
+  header.className = 'github-code-header';
+
+  const path = document.createElement('span');
+  path.className = 'github-code-path';
+  path.textContent = info.path;
+  header.append(path);
+
+  const ref = document.createElement('span');
+  ref.className = 'github-code-ref';
+  ref.textContent = /^[0-9a-f]{40}$/.test(info.ref) ? info.ref.slice(0, 7) : info.ref;
+  header.append(ref);
+
+  if (info.startLine) {
+    const caption = document.createElement('span');
+    caption.className = 'github-code-lines';
+    caption.textContent = info.startLine === info.endLine
+      ? `Line ${info.startLine}`
+      : `Lines ${info.startLine}–${info.endLine}`;
+    header.append(caption);
+  }
+
+  const view = document.createElement('a');
+  view.className = 'github-code-view';
+  view.href = href;
+  view.textContent = 'View on GitHub';
+  view.target = '_blank';
+  view.rel = 'noopener';
+  header.append(view);
+
+  const pre = document.createElement('pre');
+  const code = document.createElement('code');
+  const extension = info.path.split('.').pop().toLowerCase();
+  code.className = `language-${LANGUAGES[extension] || 'plaintext'}`;
+  code.textContent = 'Loading code…';
+  pre.append(code);
+
+  block.append(header, pre);
+
+  const observer = new IntersectionObserver((entries) => {
+    if (entries.some((entry) => entry.isIntersecting)) {
+      observer.disconnect();
+      loadCode(block, pre, code, info, href);
+    }
+  }, { root: null, rootMargin: '200px', threshold: 0 });
+  observer.observe(block);
 }

@@ -502,6 +502,26 @@ function buildEmbeds(main) {
   });
 }
 
+function buildCodeBlocks(main) {
+  const blobLinks = [
+    ...main.querySelectorAll('a[href^="https://github.com/"]'),
+  ].filter((a) => /^https:\/\/github\.com\/[^/]+\/[^/]+\/blob\/[^/]+\/.+/.test(a.href));
+  blobLinks.forEach((a) => {
+    const p = a.parentElement;
+    if (!p || p.tagName !== 'P') return;
+    if (p.childElementCount !== 1) return;
+    if (p.textContent.trim() !== a.textContent.trim()) return;
+    try {
+      if (new URL(a.href).href !== new URL(a.textContent.trim(), window.location.href).href) return;
+    } catch (error) {
+      return;
+    }
+    const classed = a.closest('div[class]');
+    if (classed && main.contains(classed)) return;
+    p.replaceWith(buildBlock('github-code', a.outerHTML));
+  });
+}
+
 function updateGuideTemplateStyleBasedOnHero() {
   const isHeroContentExist = document.querySelector(
     '.guides-template .section.heading',
@@ -697,6 +717,7 @@ export function buildAutoBlocks(main) {
       buildAuthorBox(main);
     }
     buildEmbeds(main);
+    buildCodeBlocks(main);
   } catch (error) {
     // eslint-disable-next-line no-console
     console.error('Auto Blocking failed', error);
