@@ -509,9 +509,12 @@ function buildCodeBlocks(main) {
   blobLinks.forEach((a) => {
     const p = a.parentElement;
     if (!p || p.tagName !== 'P') return;
-    // only paragraphs sitting directly in a (section-level) div: replacing a
-    // paragraph inside li/blockquote would leave an undecoratable block there
+    // only paragraphs in default content, i.e. directly inside a section-level
+    // div (which may carry section-metadata classes): anywhere deeper is an
+    // authored block cell or li/blockquote, where a synthetic block would be
+    // wrong or never decorated
     if (!p.parentElement || p.parentElement.tagName !== 'DIV') return;
+    if (p.parentElement.parentElement !== main) return;
     if (p.childElementCount !== 1) return;
     if (p.textContent.trim() !== a.textContent.trim()) return;
     try {
@@ -519,8 +522,6 @@ function buildCodeBlocks(main) {
     } catch (error) {
       return;
     }
-    const classed = a.closest('div[class]');
-    if (classed && main.contains(classed)) return;
     p.replaceWith(buildBlock('github-code', a.outerHTML));
   });
 }
