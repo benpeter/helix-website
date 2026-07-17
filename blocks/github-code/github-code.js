@@ -73,6 +73,40 @@ function addToggle(block, lineCount) {
   block.append(toggle);
 }
 
+function applyHighlight(code) {
+  const languageClass = [...code.classList].find((c) => c.startsWith('language-'));
+  const language = languageClass ? languageClass.slice('language-'.length) : '';
+  delete code.dataset.highlighted;
+  if (window.hljs.getLanguage(language)) {
+    window.hljs.highlightElement(code);
+  } else {
+    // the vendored /libs/highlight build registers only a few grammars; for the
+    // rest hljs falls back to no-highlight and drops the themed panel, so apply
+    // the theme class directly and mark the element as done for highlightAll
+    code.classList.add('hljs');
+    code.dataset.highlighted = 'yes';
+  }
+}
+
+function highlightWhenReady(code) {
+  if (window.hljs) {
+    applyHighlight(code);
+    return;
+  }
+  // the page loads highlight.js lazily; wait for it in case the fetch resolved
+  // first, and give up quietly on pages that never load it
+  let waited = 0;
+  const timer = setInterval(() => {
+    waited += 200;
+    if (window.hljs) {
+      clearInterval(timer);
+      applyHighlight(code);
+    } else if (waited >= 10000 || !code.isConnected) {
+      clearInterval(timer);
+    }
+  }, 200);
+}
+
 async function loadCode(block, pre, code, info, href) {
   const rawUrl = `https://raw.githubusercontent.com/${info.owner}/${info.repo}/${info.ref}/${info.path}`;
   try {
@@ -93,10 +127,7 @@ async function loadCode(block, pre, code, info, href) {
     }
     code.textContent = lines.join('\n');
     block.classList.add('is-loaded');
-    if (window.hljs) {
-      delete code.dataset.highlighted;
-      window.hljs.highlightElement(code);
-    }
+    highlightWhenReady(code);
     if (lines.length > 40) addToggle(block, lines.length);
   } catch (e) {
     showError(pre, href);
