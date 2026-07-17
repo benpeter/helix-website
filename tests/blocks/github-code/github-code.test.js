@@ -250,6 +250,15 @@ describe('github-code autoblock', () => {
     expect(block.querySelector('a').href).to.equal(url);
   });
 
+  it('fires inside a section div carrying section-metadata classes', () => {
+    // pages with section metadata (e.g. /docs/aem-embed) serve their section
+    // divs with classes already set server-side
+    const url = 'https://github.com/adobe/aem-embed/blob/main/scripts/aem-embed.js';
+    const main = runAutoBlocks(`<div class="content"><p><a href="${url}">${url}</a></p></div>`);
+    expect(main.querySelectorAll('div.github-code').length).to.equal(1);
+    expect(main.querySelectorAll('p').length).to.equal(0);
+  });
+
   it('leaves a prose-text blob link untouched', () => {
     const url = 'https://github.com/adobe/helix-website/blob/main/scripts/scripts.js';
     const main = runAutoBlocks(`<div><p>See <a href="${url}">this file</a> for details.</p></div>`);
