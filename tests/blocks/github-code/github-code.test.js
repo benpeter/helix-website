@@ -259,7 +259,9 @@ describe('github-code block', () => {
 
       const code = block.querySelector('pre code');
       await poll(() => code.classList.contains('hljs'));
-      expect(window.hljs.highlightElement.calledOnce).to.be.true;
+      // blocks from earlier tests may still hold waiting highlighters, so
+      // assert against this element rather than global call counts
+      expect(window.hljs.highlightElement.calledWith(code)).to.be.true;
       expect(code.classList.contains('hljs')).to.be.true;
     });
 
@@ -270,7 +272,7 @@ describe('github-code block', () => {
 
       const code = block.querySelector('pre code');
       await poll(() => code.classList.contains('hljs'));
-      expect(window.hljs.highlightElement.called).to.be.false;
+      expect(window.hljs.highlightElement.neverCalledWith(code)).to.be.true;
       expect(code.classList.contains('hljs')).to.be.true;
       expect(code.dataset.highlighted).to.equal('yes');
       expect(code.className).to.include('language-xml');
@@ -286,7 +288,7 @@ describe('github-code block', () => {
 
       window.hljs = makeHljs(['javascript']);
       await poll(() => code.classList.contains('hljs'), 1900, 100);
-      expect(window.hljs.highlightElement.calledOnce).to.be.true;
+      expect(window.hljs.highlightElement.calledWith(code)).to.be.true;
       expect(code.classList.contains('hljs')).to.be.true;
     });
   });
