@@ -61,9 +61,14 @@ function addToggle(block, lineCount) {
   toggle.type = 'button';
   toggle.className = 'github-code-toggle';
   toggle.textContent = `Show all ${lineCount} lines`;
+  toggle.setAttribute('aria-expanded', 'false');
   toggle.addEventListener('click', () => {
     const expanded = block.classList.toggle('is-expanded');
+    toggle.setAttribute('aria-expanded', String(expanded));
     toggle.textContent = expanded ? 'Show fewer lines' : `Show all ${lineCount} lines`;
+    // collapsing from the bottom of a long file strands the viewport far below
+    // the block; bring it back so the toggle stays visible
+    if (!expanded && block.getBoundingClientRect().top < 0) block.scrollIntoView();
   });
   block.append(toggle);
 }
@@ -87,6 +92,7 @@ async function loadCode(block, pre, code, info, href) {
       lines = lines.slice(info.startLine - 1, Math.min(info.endLine, lines.length));
     }
     code.textContent = lines.join('\n');
+    block.classList.add('is-loaded');
     if (window.hljs) {
       delete code.dataset.highlighted;
       window.hljs.highlightElement(code);
@@ -113,7 +119,12 @@ export default function decorate(block) {
 
   const path = document.createElement('span');
   path.className = 'github-code-path';
-  path.textContent = info.path;
+  // info.path is percent-encoded (used as-is for the raw URL); decode for display
+  try {
+    path.textContent = decodeURIComponent(info.path);
+  } catch (e) {
+    path.textContent = info.path;
+  }
   header.append(path);
 
   const ref = document.createElement('span');
@@ -141,7 +152,8 @@ export default function decorate(block) {
   const pre = document.createElement('pre');
   const code = document.createElement('code');
   const extension = info.path.split('.').pop().toLowerCase();
-  code.className = `language-${LANGUAGES[extension] || 'plaintext'}`;
+  const language = Object.hasOwn(LANGUAGES, extension) ? LANGUAGES[extension] : 'plaintext';
+  code.className = `language-${language}`;
   code.textContent = 'Loading code…';
   pre.append(code);
 

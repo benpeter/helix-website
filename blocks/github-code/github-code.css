@@ -46,14 +46,19 @@
 
 .github-code pre {
   margin: 0;
+}
 
-  /* limit layout shift while the code is loading */
+/* limit layout shift while the code is loading */
+.github-code:not(.is-loaded) pre {
   min-height: 96px;
 }
 
-.github-code.is-collapsible:not(.is-expanded) pre {
-  /* ~40 lines at 14px and 1.8 line height */
-  max-height: 1008px;
+/* cap on the code element (the hljs scroll container), not the pre: 1em hljs
+   padding + 40 lines at 14px and 1.8 line height, so the clip lands on a line
+   boundary and the horizontal scrollbar stays reachable */
+.github-code.is-collapsible:not(.is-expanded) pre code {
+  display: block;
+  max-height: 1036px;
   overflow-y: hidden;
 }
 
@@ -75,11 +80,14 @@
   color: var(--color-gray-700);
   border: 1px solid var(--border-color-medium);
   border-radius: 4px;
+
+  /* the error links to the full blob URL; break it rather than overflow */
+  overflow-wrap: anywhere;
 }
 
 @media (width >= 600px) {
-  .github-code.is-collapsible:not(.is-expanded) pre {
-    /* ~40 lines at 16px and 1.8 line height */
-    max-height: 1152px;
+  .github-code.is-collapsible:not(.is-expanded) pre code {
+    /* 1em hljs padding + 40 lines at 16px and 1.8 line height */
+    max-height: 1184px;
   }
 }

@@ -509,6 +509,9 @@ function buildCodeBlocks(main) {
   blobLinks.forEach((a) => {
     const p = a.parentElement;
     if (!p || p.tagName !== 'P') return;
+    // only paragraphs sitting directly in a (section-level) div: replacing a
+    // paragraph inside li/blockquote would leave an undecoratable block there
+    if (!p.parentElement || p.parentElement.tagName !== 'DIV') return;
     if (p.childElementCount !== 1) return;
     if (p.textContent.trim() !== a.textContent.trim()) return;
     try {
