@@ -19,6 +19,9 @@ const JS_FIXTURE = [
 
 const BIG_FIXTURE = Array.from({ length: 50 }, (_, i) => `line ${i + 1}`).join('\n');
 
+// exactly 40 lines; served with a trailing newline like the other fixtures
+const EDGE_FIXTURE = Array.from({ length: 40 }, (_, i) => `line ${i + 1}`).join('\n');
+
 // stay under mocha's 2s test timeout so failures surface as assertions
 const poll = async (check, timeout = 1500, interval = 50) => {
   const start = Date.now();
@@ -51,15 +54,20 @@ describe('github-code block', () => {
       return observer;
     });
     fetchStub = sinon.stub(window, 'fetch');
+    // real raw.githubusercontent.com responses end with a newline — serve the
+    // fixtures the same way so the trailing-empty-line strip is exercised
     fetchStub.callsFake(async (url) => {
       const href = String(url);
       if (href.includes('missing.js')) {
         return { ok: false, status: 404, text: async () => 'Not Found' };
       }
       if (href.includes('big.js')) {
-        return { ok: true, status: 200, text: async () => BIG_FIXTURE };
+        return { ok: true, status: 200, text: async () => `${BIG_FIXTURE}\n` };
       }
-      return { ok: true, status: 200, text: async () => JS_FIXTURE };
+      if (href.includes('edge.js')) {
+        return { ok: true, status: 200, text: async () => `${EDGE_FIXTURE}\n` };
+      }
+      return { ok: true, status: 200, text: async () => `${JS_FIXTURE}\n` };
     });
   });
 
@@ -83,6 +91,8 @@ describe('github-code block', () => {
       .find((a) => a.textContent.trim() === 'View on GitHub');
     expect(viewLink).to.exist;
     expect(viewLink.href).to.equal(originalUrl);
+    expect(viewLink.target).to.equal('_blank');
+    expect(viewLink.rel).to.equal('noopener');
 
     // wait for the deferred fetch so it stays within this test's stub lifetime
     await poll(() => block.querySelector('pre code').textContent !== 'Loading code…');
@@ -96,8 +106,10 @@ describe('github-code block', () => {
     expect(code).to.exist;
     expect(code.className).to.include('language-javascript');
 
+    // the fetched text ends with a newline; the rendered code must not
     await poll(() => code.textContent === JS_FIXTURE);
     expect(code.textContent).to.equal(JS_FIXTURE);
+    expect(block.classList.contains('is-loaded')).to.be.true;
   });
 
   it('renders only the requested line range with a caption', async () => {
@@ -125,7 +137,55 @@ describe('github-code block', () => {
     const link = error.querySelector('a');
     expect(link).to.exist;
     expect(link.href).to.equal(originalUrl);
+    expect(link.target).to.equal('_blank');
+    expect(link.rel).to.equal('noopener');
     expect(block.querySelector('pre')).to.not.exist;
+  });
+
+  it('renders an error state for an invalid line range', async () => {
+    const block = getBlock('badrange');
+    const originalUrl = block.querySelector('a').href;
+    decorate(block);
+
+    await poll(() => block.querySelector('.github-code-error'));
+    const error = block.querySelector('.github-code-error');
+    expect(error).to.exist;
+    expect(error.querySelector('a').href).to.equal(originalUrl);
+  });
+
+  it('flags an unparseable URL and leaves the link in place', () => {
+    const block = getBlock('unparseable');
+    const originalUrl = block.querySelector('a').href;
+    decorate(block);
+
+    expect(block.classList.contains('github-code-error')).to.be.true;
+    const link = block.querySelector('a');
+    expect(link).to.exist;
+    expect(link.href).to.equal(originalUrl);
+    expect(block.querySelector('pre')).to.not.exist;
+  });
+
+  it('falls back to plaintext for extensions shadowing Object.prototype', async () => {
+    // 'constructor' survives toLowerCase() and hits Object.prototype.constructor
+    const block = getBlock('proto-ext');
+    decorate(block);
+
+    const code = block.querySelector('pre code');
+    expect(code.className).to.equal('language-plaintext');
+    await poll(() => code.textContent !== 'Loading code…');
+  });
+
+  it('decodes the file path for display but fetches the encoded path', async () => {
+    const block = getBlock('unicode-path');
+    decorate(block);
+
+    const path = block.querySelector('.github-code-path');
+    expect(path.textContent).to.equal('docs/über guide.md');
+
+    await poll(() => fetchStub.getCalls()
+      .some((call) => String(call.args[0]).endsWith('/docs/%C3%BCber%20guide.md')));
+    expect(fetchStub.getCalls()
+      .some((call) => String(call.args[0]).endsWith('/docs/%C3%BCber%20guide.md'))).to.be.true;
   });
 
   it('collapses long files and toggles expansion', async () => {
@@ -138,10 +198,27 @@ describe('github-code block', () => {
     const toggle = block.querySelector('button.github-code-toggle');
     expect(toggle).to.exist;
     expect(toggle.textContent).to.include('Show all 50 lines');
+    expect(toggle.getAttribute('aria-expanded')).to.equal('false');
 
     toggle.click();
     expect(block.classList.contains('is-expanded')).to.be.true;
     expect(toggle.textContent).to.include('Show fewer lines');
+    expect(toggle.getAttribute('aria-expanded')).to.equal('true');
+
+    toggle.click();
+    expect(block.classList.contains('is-expanded')).to.be.false;
+    expect(toggle.getAttribute('aria-expanded')).to.equal('false');
+  });
+
+  it('does not collapse a 40-line file served with a trailing newline', async () => {
+    const block = getBlock('edge');
+    decorate(block);
+
+    const code = block.querySelector('pre code');
+    await poll(() => code.textContent === EDGE_FIXTURE);
+    expect(code.textContent).to.equal(EDGE_FIXTURE);
+    expect(block.classList.contains('is-collapsible')).to.be.false;
+    expect(block.querySelector('button.github-code-toggle')).to.not.exist;
   });
 });
 
@@ -187,6 +264,24 @@ describe('github-code autoblock', () => {
     );
     expect(main.querySelector('div.github-code')).to.not.exist;
     expect(main.querySelector('.whatever p a')).to.exist;
+  });
+
+  // count-based assertions: a failing expect(element).to.not.exist stalls the
+  // test runner while it serializes the DOM node for the error message
+  it('leaves a bare blob link in a list item untouched', () => {
+    const url = 'https://github.com/adobe/helix-website/blob/main/scripts/scripts.js';
+    const main = runAutoBlocks(`<div><ul><li><p><a href="${url}">${url}</a></p></li></ul></div>`);
+    expect(main.querySelectorAll('div.github-code').length).to.equal(0);
+    expect(main.querySelectorAll('li p a').length).to.equal(1);
+  });
+
+  it('leaves a bare blob link in a blockquote untouched', () => {
+    const url = 'https://github.com/adobe/helix-website/blob/main/scripts/scripts.js';
+    const main = runAutoBlocks(
+      `<div><blockquote><p><a href="${url}">${url}</a></p></blockquote></div>`,
+    );
+    expect(main.querySelectorAll('div.github-code').length).to.equal(0);
+    expect(main.querySelectorAll('blockquote p a').length).to.equal(1);
   });
 
   it('leaves non-blob GitHub URLs alone and still autoblocks gists as embed', () => {
